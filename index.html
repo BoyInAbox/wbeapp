@@ -497,9 +497,9 @@ textarea{width:100%;min-height:7rem;resize:vertical}
   try{var lp=JSON.parse(localStorage.getItem(PKEY));if(lp&&lp.days)setProfile(lp)}catch(e){}
   (async function(){
     try{
-      var c=window.claude;if(!c||!c.use){feedOff();return}
+      var c=window.claude;if(!c||!c.use){setTimeout(feedOff,0);return}
       var u=await c.use("user"), d=await c.use("db");
-      if(!u||!d){feedOff();return}
+      if(!u||!d){setTimeout(feedOff,0);return}
       var uid=await u.id();startFeed(d,u,uid);
       ref=d.doc("data/users/"+uid+"/profile");
       pref=d.doc("data/users/"+uid+"/plans");
@@ -669,7 +669,7 @@ textarea{width:100%;min-height:7rem;resize:vertical}
     paintBadge();
     var live=feedState==="on"&&!!db;
     frMain.hidden=!live||!!chatWith;frChat.hidden=!live||!chatWith;
-    frStatus.textContent=feedState==="loading"?"Connecting\u2026":!live?"Friends need a signed-in account and shared access to this page.":!canWrite?"You can view this page, but adding friends and chatting needs Contributor access.":"";
+    frStatus.textContent=feedState==="loading"?"Connecting\u2026":!live?(window.claude?"Friends need a signed-in account and shared access to this page.":"Friends, the group calendar and shared events need the Claude-hosted version of this page. Everything else works here and saves on this device."):!canWrite?"You can view this page, but adding friends and chatting needs Contributor access.":"";
     if(!live)return;
     frCode.textContent=fmtCode(myCode);
     frInput.disabled=frSend.disabled=!canWrite;
@@ -760,6 +760,7 @@ textarea{width:100%;min-height:7rem;resize:vertical}
     var fb=function(){try{var r=document.createRange();r.selectNodeContents(frCode);var sl=window.getSelection();sl.removeAllRanges();sl.addRange(r);document.execCommand("copy");done()}catch(e){}};
     try{navigator.clipboard.writeText(myCode).then(done,fb)}catch(e){fb()}
   };
+  setTimeout(function(){if(feedState==="loading")feedOff()},8000);
   var frShare=$("fr-share");
   function pageLink(){var u=String(location.href).split("#")[0];return /^https?:\/\//.test(u)?u:""}
   function inviteText(){
@@ -851,7 +852,7 @@ textarea{width:100%;min-height:7rem;resize:vertical}
   }
   function feedOff(){
     feedState="off";plShare.disabled=true;plShare.checked=false;paintAs();
-    feedStatus.textContent="Shared events aren\u2019t available right now.";renderPlans();renderFriends();
+    feedStatus.textContent=window.claude?"Shared events aren\u2019t available right now.":"Friends, the group calendar and shared events need the Claude-hosted version of this page. Everything else works here and saves on this device.";renderPlans();renderFriends();
   }
   async function startFeed(d,u,uid){
     try{
