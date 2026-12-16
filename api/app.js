@@ -171,8 +171,12 @@ async function sendLoginEmail(email, link) {
     }),
   });
   if (!r.ok) {
-    console.error("Resend error", r.status, await r.text().catch(() => ""));
-    throw new HttpError(502, "Couldn\u2019t send the email. Try again later.");
+    const txt = await r.text().catch(() => "");
+    console.error("Resend error", r.status, txt);
+    let m = "";
+    try { m = JSON.parse(txt).message || ""; } catch (e) {}
+    const hint = [401, 403, 422].indexOf(r.status) >= 0 && m ? " Resend said: " + clean(m, 160) : "";
+    throw new HttpError(502, "Couldn\u2019t send the email." + hint);
   }
 }
 
