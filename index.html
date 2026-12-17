@@ -272,13 +272,14 @@ textarea{width:100%;min-height:7rem;resize:vertical}
       </label>
       <p class="hint" id="pl-avail"></p>
       <div class="two">
-        <label class="field">Start
-          <select id="pl-start"></select>
+        <label class="field">Start time
+          <input id="pl-start" type="text" autocomplete="off" maxlength="10" placeholder="8:00 PM">
         </label>
-        <label class="field">Length
-          <select id="pl-dur"></select>
+        <label class="field">End time
+          <input id="pl-end" type="text" autocomplete="off" maxlength="10" placeholder="10:00 PM">
         </label>
       </div>
+      <p class="hint" id="pl-timehint">Type times like 8:30 PM or 20:30. If the end is earlier than the start, the session ends the next day.</p>
       <label class="field">Game
         <input id="pl-game" type="text" list="games" maxlength="60" placeholder="Pick one or type your own" autocomplete="off">
         <datalist id="games">
@@ -670,14 +671,27 @@ textarea{width:100%;min-height:7rem;resize:vertical}
   var plans=[], pref=null, plansTouched=false, picked=new Set(), extra=[];
   try{var lpl=JSON.parse(localStorage.getItem(PLKEY));if(Array.isArray(lpl))plans=lpl}catch(e){}
   var PRESET=["Late nighter","Grinding","Playing for the vibes","Casual","Ranked","Co-op","Chill","Learning the game"];
-  var plDate=$("pl-date"), plAvail=$("pl-avail"), plStart=$("pl-start"), plDur=$("pl-dur"), plGame=$("pl-game"),
+  var plDate=$("pl-date"), plAvail=$("pl-avail"), plStart=$("pl-start"), plEnd=$("pl-end"), plGame=$("pl-game"),
       plTags=$("pl-tags"), plNew=$("pl-newtag"), plAdd=$("pl-addtag"), plSave=$("pl-save"), plMsg=$("pl-msg"),
       plList=$("pl-list"), vplans=$("v-plans"), tplans=$("t-plans"), vevents=$("v-events"), tevents=$("t-events");
   function clock(min){var h=Math.floor(min/60)%24,mm=min%60,h12=h%12===0?12:h%12;return h12+":"+pad(mm)+(h<12?" AM":" PM")}
   function span(min){var h=Math.floor(min/60),mm=min%60;return (h?h+" hr":"")+(h&&mm?" ":"")+(mm?mm+" min":"")}
   function fill(sel,from,to,label){for(var t=from;t<=to;t+=30){var o=document.createElement("option");o.value=t;o.textContent=label(t);sel.appendChild(o)}}
-  fill(plStart,0,1410,clock);fill(plDur,30,480,span);
-  plStart.value="1200";plDur.value="120";
+  // Typed times: accepts 8pm, 8:30 PM, 8:30p, 20:30, 2030. Returns minutes, null if unreadable, -1 if AM/PM is missing.
+  function parseClock(t){
+    t=String(t).trim().toLowerCase().replace(/\./g,"");
+    var m=/^(\d{1,2})(?::?(\d{2}))?\s*(am|pm|a|p)?$/.exec(t);
+    if(!m)return null;
+    var h=+m[1], mi=m[2]?+m[2]:0, ap=m[3];
+    if(mi>59)return null;
+    if(ap){if(h<1||h>12)return null;h=h%12+(ap.charAt(0)==="p"?12:0)}
+    else{if(h>23)return null;if(h>=1&&h<=12)return -1}
+    return h*60+mi;
+  }
+  [plStart,plEnd].forEach(function(inp){
+    inp.addEventListener("blur",function(){var v=parseClock(inp.value);if(v!==null&&v>=0)inp.value=clock(v)});
+  });
+  plStart.value="8:00 PM";plEnd.value="10:00 PM";
   function defaultDate(){var s=Array.from(days).sort().filter(function(k){return k>=todayKey});return s[0]||todayKey}
   function hint(){var k=plDate.value;plAvail.textContent=!k?"":days.has(k)?"You marked this day as available.":"You haven’t marked this day as available."}
   plDate.addEventListener("input",function(){plDate.dataset.t="1";hint()});
@@ -1121,7 +1135,13 @@ textarea{width:100%;min-height:7rem;resize:vertical}
     var date=plDate.value, game=plGame.value.trim();
     if(!date){plMsg.textContent="Choose a day.";return}
     if(!game){plMsg.textContent="Choose or type a game.";return}
-    var pl={id:newId(),date:date,start:+plStart.value,dur:+plDur.value,game:game,tags:Array.from(picked)};
+    var st=parseClock(plStart.value), en=parseClock(plEnd.value);
+    if(st===null||en===null){plMsg.textContent="Type times like 8:30 PM or 20:30.";return}
+    if(st<0||en<0){plMsg.textContent="Add AM or PM (like 8 PM), or use 24-hour time like 20:30.";return}
+    var dur=(en-st+1440)%1440;
+    if(dur===0){plMsg.textContent="The end time has to be different from the start time.";return}
+    if(dur>720){plMsg.textContent="Sessions can be up to 12 hours.";return}
+    var pl={id:newId(),date:date,start:st,dur:dur,game:game,tags:Array.from(picked)};
     plSave.disabled=true;plMsg.textContent="";
     var want=plShare.checked, shared=false;
     if(want&&db&&canWrite){
