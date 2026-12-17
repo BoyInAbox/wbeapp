@@ -315,7 +315,7 @@ async function write(me, op, path, data) {
       return;
     }
     const start = Number(data.start), dur = Number(data.dur);
-    if (!DAYRE.test(String(data.date || "")) || !(start >= 0 && start <= 1410 && start % 30 === 0) || !(dur >= 30 && dur <= 480 && dur % 30 === 0)) throw new HttpError(400, "Bad event");
+    if (!DAYRE.test(String(data.date || "")) || !(Number.isInteger(start) && start >= 0 && start <= 1439) || !(Number.isInteger(dur) && dur >= 1 && dur <= 720)) throw new HttpError(400, "Bad event");
     const game = clean(data.game, 60);
     if (!game) throw new HttpError(400, "Choose a game");
     const tags = (Array.isArray(data.tags) ? data.tags : []).slice(0, 10).map((t) => clean(t, 24)).filter(Boolean);
