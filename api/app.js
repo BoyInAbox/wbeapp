@@ -1,6 +1,7 @@
 // Single Vercel serverless function: email sign-in + friends, calendar, events and chat.
 // Needs env vars: KV_REST_API_URL, KV_REST_API_TOKEN (Upstash Redis via Vercel),
-// RESEND_API_KEY, EMAIL_FROM, SESSION_SECRET. Optional: SITE_URL.
+// SESSION_SECRET, plus EITHER GMAIL_USER + GMAIL_APP_PASSWORD (send from a Gmail address)
+// OR RESEND_API_KEY + EMAIL_FROM (send from your own verified domain). Optional: SITE_URL.
 const crypto = require("crypto");
 
 const SITE = (process.env.SITE_URL || "https://www.berightback.website").replace(/\/+$/, "");
@@ -8,6 +9,10 @@ const R_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const R_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
 const SECRET = process.env.SESSION_SECRET || "";
 const SESSION_MS = 30 * 24 * 3600 * 1000;
+const GMAIL_USER = (process.env.GMAIL_USER || "").trim();
+const GMAIL_PASS = (process.env.GMAIL_APP_PASSWORD || "").replace(/\s+/g, "");
+const USE_GMAIL = !!(GMAIL_USER && GMAIL_PASS);
+const USE_RESEND = !!(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
 
 // ---------- Redis (Upstash REST) ----------
 async function rcall(path, body) {
@@ -159,16 +164,31 @@ async function userFor(email) {
   return uid;
 }
 async function sendLoginEmail(email, link) {
+  const subject = "Your sign-in link";
+  const text = "Open this link to sign in (it works once and expires in 15 minutes):\n\n" + link + "\n\nIf you didn't ask for this, you can ignore this email.";
+  const html = '<p>Open this link to sign in. It works once and expires in 15 minutes.</p><p><a href="' + link + '">Sign in</a></p><p style="color:#666">If you didn\'t ask for this, you can ignore this email.</p>';
+  if (USE_GMAIL) {
+    const nodemailer = require("nodemailer");
+    const tx = nodemailer.createTransport({
+      host: process.env.SMTP_HOST || "smtp.gmail.com",
+      port: Number(process.env.SMTP_PORT || 465),
+      secure: (process.env.SMTP_SECURE || "true") !== "false",
+      auth: { user: GMAIL_USER, pass: GMAIL_PASS },
+      connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000,
+    });
+    try {
+      await tx.sendMail({ from: { name: "Availability calendar", address: GMAIL_USER }, to: email, subject, text, html });
+    } catch (e) {
+      console.error("Gmail error", e.code, e.responseCode, e.message);
+      const bad = e.code === "EAUTH" || e.responseCode === 535 || e.responseCode === 534;
+      throw new HttpError(502, "Couldn\u2019t send the email." + (bad ? " Gmail refused the sign-in. Check GMAIL_USER and GMAIL_APP_PASSWORD." : ""));
+    }
+    return;
+  }
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: "Bearer " + process.env.RESEND_API_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      from: process.env.EMAIL_FROM,
-      to: [email],
-      subject: "Your sign-in link",
-      text: "Open this link to sign in (it works once and expires in 15 minutes):\n\n" + link + "\n\nIf you didn't ask for this, you can ignore this email.",
-      html: '<p>Open this link to sign in. It works once and expires in 15 minutes.</p><p><a href="' + link + '">Sign in</a></p><p style="color:#666">If you didn\'t ask for this, you can ignore this email.</p>',
-    }),
+    body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [email], subject, text, html }),
   });
   if (!r.ok) {
     const txt = await r.text().catch(() => "");
@@ -403,8 +423,8 @@ async function write(me, op, path, data) {
 // ---------- request handler ----------
 module.exports = async function handler(req, res) {
   try {
-    if (!R_URL || !R_TOKEN || !SECRET || SECRET.length < 16 || !process.env.RESEND_API_KEY || !process.env.EMAIL_FROM) {
-      console.error("Missing configuration: check KV_REST_API_URL, KV_REST_API_TOKEN, SESSION_SECRET (16+ chars), RESEND_API_KEY, EMAIL_FROM");
+    if (!R_URL || !R_TOKEN || !SECRET || SECRET.length < 16 || !(USE_GMAIL || USE_RESEND)) {
+      console.error("Missing configuration: check KV_REST_API_URL, KV_REST_API_TOKEN, SESSION_SECRET (16+ chars), and GMAIL_USER + GMAIL_APP_PASSWORD (or RESEND_API_KEY + EMAIL_FROM)");
       return send(res, 500, { error: "The server isn\u2019t set up yet." });
     }
     const url = new URL(req.url, "http://x");
