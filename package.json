@@ -2,6 +2,7 @@
   "name": "wbeapp",
   "private": true,
   "dependencies": {
+    "@vercel/analytics": "^2.0.1",
     "nodemailer": "^10.6.7"
   }
 }
