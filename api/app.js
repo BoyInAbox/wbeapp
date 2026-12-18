@@ -79,12 +79,16 @@ function cookies(req) {
   });
   return out;
 }
-function sessionUid(req) {
+function sessionInfo(req) {
   const p = unsign(cookies(req).sid);
-  return p && /^[0-9a-f]{32}$/.test(p.uid) ? p.uid : null;
+  return p && /^[0-9a-f]{32}$/.test(p.uid) ? p : null;
 }
-function sessionCookie(uid) {
-  return "sid=" + sign({ uid, exp: Date.now() + SESSION_MS }) + "; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=" + SESSION_MS / 1000;
+function sessionUid(req) {
+  const p = sessionInfo(req);
+  return p ? p.uid : null;
+}
+function sessionCookie(uid, via) {
+  return "sid=" + sign({ uid, via, iat: Date.now(), exp: Date.now() + SESSION_MS }) + "; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=" + SESSION_MS / 1000;
 }
 const clean = (s, n) => String(s == null ? "" : s).replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, n);
 const HEX = /^[0-9a-f]{32}$/;
@@ -146,6 +150,28 @@ function hashToList(raw) {
   return Object.values(raw);
 }
 const parse = (s) => { try { return JSON.parse(s); } catch (e) { return null; } };
+
+// ---------- passwords and usernames ----------
+const scrypt = (pw, salt) => new Promise((ok, no) => crypto.scrypt(pw, salt, 64, { N: 16384, r: 8, p: 1 }, (e, k) => (e ? no(e) : ok(k))));
+async function hashPw(pw) {
+  const salt = crypto.randomBytes(16);
+  return salt.toString("hex") + ":" + (await scrypt(pw, salt)).toString("hex");
+}
+async function checkPw(pw, stored) {
+  if (!stored) { await scrypt(pw, Buffer.alloc(16)); return false; } // same work whether or not the account exists
+  const [sh, kh] = stored.split(":");
+  const k = await scrypt(pw, Buffer.from(sh, "hex"));
+  const want = Buffer.from(kh, "hex");
+  return k.length === want.length && crypto.timingSafeEqual(k, want);
+}
+const UNAME = /^[A-Za-z0-9_]{3,20}$/;
+function checkUsername(u) {
+  if (!UNAME.test(u)) throw new HttpError(400, "Usernames are 3 to 20 letters, numbers or underscores.");
+}
+function checkPassword(p) {
+  if (typeof p !== "string" || p.length < 8 || p.length > 128) throw new HttpError(400, "Passwords need at least 8 characters.");
+}
+const clientIp = (req) => String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "x";
 
 // ---------- accounts ----------
 async function userFor(email) {
@@ -286,7 +312,6 @@ async function write(me, op, path, data) {
     const oldAv = av !== undefined ? await redis(["GET", "av:" + me]) : null;
     await casJSON("p:" + me, (p) => {
       if (!p) throw new HttpError(404, "No account");
-      if (typeof data.name === "string") p.name = clean(data.name, 60);
       if (typeof data.color === "string" && (COLOR.test(data.color) || data.color === "")) p.color = data.color;
       if (kind === "avail" && Array.isArray(data.days)) {
         p.days = Array.from(new Set(data.days.filter((d) => typeof d === "string" && DAYRE.test(d)))).sort().slice(0, 1500);
@@ -450,7 +475,7 @@ module.exports = async function handler(req, res) {
     if (action === "login") {
       const email = clean(body.email, 254).toLowerCase();
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new HttpError(400, "Enter a valid email address.");
-      const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "x";
+      const ip = clientIp(req);
       await limit("rl:login:" + email, 5, 900);
       await limit("rl:loginip:" + ip, 20, 900);
       const token = crypto.randomBytes(24).toString("hex");
@@ -463,11 +488,23 @@ module.exports = async function handler(req, res) {
       const email = /^[0-9a-f]{48}$/.test(t) ? await redis(["GETDEL", "lt:" + sha(t)]) : null;
       if (!email) return page(res, 400, "Link expired", '<p>This sign-in link has expired or was already used. Go back to the site and ask for a new one.</p><p><a href="/">Back to the site</a></p>');
       const uid = await userFor(email);
-      res.setHeader("Set-Cookie", sessionCookie(uid));
+      res.setHeader("Set-Cookie", sessionCookie(uid, "email"));
       res.setHeader("Location", "/#friends");
       res.setHeader("Cache-Control", "no-store");
       res.statusCode = 303;
       return res.end();
+    }
+    if (action === "login_pw") {
+      const id = clean(body.id, 254).toLowerCase();
+      const pw = typeof body.password === "string" ? body.password : "";
+      if (!id || !pw) throw new HttpError(400, "Enter your username and password.");
+      await limit("rl:pwid:" + id, 8, 900);
+      await limit("rl:pwip:" + clientIp(req), 40, 900);
+      const uid = id.indexOf("@") > 0 ? await redis(["GET", "email:" + id]) : await redis(["GET", "un:" + id]);
+      const stored = uid ? await redis(["GET", "pw:" + uid]) : null;
+      const ok = await checkPw(pw, stored);
+      if (!uid || !ok) throw new HttpError(401, "Wrong username or password. If you haven\u2019t set a password yet, use the email link.");
+      return send(res, 200, { ok: true }, { "Set-Cookie": sessionCookie(uid, "pw") });
     }
     if (action === "logout") {
       return send(res, 200, { ok: true }, { "Set-Cookie": "sid=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0" });
@@ -478,7 +515,40 @@ module.exports = async function handler(req, res) {
     const p = await getP(me);
     if (!p) return send(res, 401, { error: "signin" });
 
-    if (action === "whoami") return send(res, 200, { uid: me, email: p.email });
+    if (action === "whoami") return send(res, 200, { uid: me, email: p.email, username: p.name || "", setup: !!p.setup });
+    if (action === "setup") {
+      if (p.setup) throw new HttpError(400, "Your account is already set up.");
+      const u = clean(body.username, 20);
+      checkUsername(u);
+      checkPassword(body.password);
+      const lo = u.toLowerCase();
+      if ((await redis(["SET", "un:" + lo, me, "NX"])) !== "OK" && (await redis(["GET", "un:" + lo])) !== me) throw new HttpError(409, "That username is taken.");
+      await redis(["SET", "pw:" + me, await hashPw(body.password)]);
+      await casJSON("p:" + me, (q) => { q.name = u; q.setup = true; return q; });
+      return send(res, 200, { ok: true });
+    }
+    if (!p.setup) return send(res, 403, { error: "setup" });
+    if (action === "username") {
+      await limit("rl:un:" + me, 10, 3600);
+      const u = clean(body.username, 20);
+      checkUsername(u);
+      const lo = u.toLowerCase(), oldLo = String(p.name || "").toLowerCase();
+      if (lo !== oldLo && (await redis(["SET", "un:" + lo, me, "NX"])) !== "OK" && (await redis(["GET", "un:" + lo])) !== me) throw new HttpError(409, "That username is taken.");
+      await casJSON("p:" + me, (q) => { q.name = u; return q; });
+      if (oldLo && lo !== oldLo && (await redis(["GET", "un:" + oldLo])) === me) await redis(["DEL", "un:" + oldLo]);
+      return send(res, 200, { ok: true });
+    }
+    if (action === "password") {
+      await limit("rl:pwchg:" + me, 10, 900);
+      checkPassword(body.password);
+      const sess = sessionInfo(req);
+      const fresh = sess && sess.via === "email" && Date.now() - sess.iat < 30 * 60 * 1000;
+      if (body.current) {
+        if (!(await checkPw(String(body.current), await redis(["GET", "pw:" + me])))) throw new HttpError(403, "Your current password is wrong.");
+      } else if (!fresh) throw new HttpError(403, "Enter your current password.");
+      await redis(["SET", "pw:" + me, await hashPw(body.password)]);
+      return send(res, 200, { ok: true });
+    }
     if (action === "sync") return send(res, 200, await sync(me, body));
     if (action === "write") { await write(me, String(body.op), String(body.path), body.data); return send(res, 200, { ok: true }); }
     if (action === "read") {
