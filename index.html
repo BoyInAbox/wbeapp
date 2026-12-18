@@ -5,7 +5,7 @@
 <title>Availability Calendar</title>
 <meta name="claude:search" content="A retro group calendar. Everyone picks a color and marks the days they are free, so you can see who is available when. Also has a profile with a picture and bio, a session planner with 30-minute slots, games and tags, a friends Events feed with emoji reactions and comments, and a Friends area with friend codes, requests and chat. Light and dark toggle.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<script>try{var t=localStorage.getItem("availability-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script>try{var t=localStorage.getItem("availability-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t);var a=localStorage.getItem("availability-accent");if(a&&/^[a-z]+$/.test(a))document.documentElement.setAttribute("data-accent",a)}catch(e){}</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen&display=swap">
 <style>
 :root{
@@ -19,6 +19,12 @@
   padding-bottom:env(safe-area-inset-bottom,0px);
   color-scheme:light;
 }
+/* color themes (light) */
+:root[data-accent="teal"]{--title:#0b6e6e;--on:#0b6e6e;--bg:#dcefed}
+:root[data-accent="forest"]{--title:#1f5d2b;--on:#1f5d2b;--bg:#e0eee1}
+:root[data-accent="plum"]{--title:#5a2a7a;--on:#5a2a7a;--bg:#eadff1}
+:root[data-accent="crimson"]{--title:#8a1c2b;--on:#8a1c2b;--bg:#f1dfe2}
+:root[data-accent="amber"]{--title:#9a5b00;--on:#9a5b00;--bg:#f1e8d6}
 @media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
     --bg:#16161d; --surface:#3b3b3f; --surface2:#4a4a4f; --ink:#f0f0f0; --muted:#c4c4c4; --line:#0a0a0a;
@@ -33,6 +39,19 @@
   --hi:rgba(255,255,255,.3); --lo:rgba(0,0,0,.55); --dot:transparent;
   --frame:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='7' viewBox='0 0 7 7' shape-rendering='crispEdges'%3E%3Cpath d='M2 1h3v1H2zM1 2h5v3H1zM2 5h3v1H2z' fill='%231f1f23'/%3E%3Cpath d='M2 0h3v1H2zM1 1h1v1H1zM5 1h1v1H5zM0 2h1v3H0zM6 2h1v3H6zM1 5h1v1H1zM5 5h1v1H5zM2 6h3v1H2z' fill='%238a8a8a'/%3E%3C/svg%3E"); color-scheme:dark;
 }
+/* color themes (dark) */
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"])[data-accent="teal"]{--title:#0f6a6a;--on:#177d7d;--bg:#0e2222}
+  :root:not([data-theme="light"])[data-accent="forest"]{--title:#256b33;--on:#2a7a3c;--bg:#102016}
+  :root:not([data-theme="light"])[data-accent="plum"]{--title:#5b2f86;--on:#7a45ad;--bg:#1a1124}
+  :root:not([data-theme="light"])[data-accent="crimson"]{--title:#8f2434;--on:#b03047;--bg:#241014}
+  :root:not([data-theme="light"])[data-accent="amber"]{--title:#8a5200;--on:#a56300;--bg:#221a0c}
+}
+:root[data-theme="dark"][data-accent="teal"]{--title:#0f6a6a;--on:#177d7d;--bg:#0e2222}
+:root[data-theme="dark"][data-accent="forest"]{--title:#256b33;--on:#2a7a3c;--bg:#102016}
+:root[data-theme="dark"][data-accent="plum"]{--title:#5b2f86;--on:#7a45ad;--bg:#1a1124}
+:root[data-theme="dark"][data-accent="crimson"]{--title:#8f2434;--on:#b03047;--bg:#241014}
+:root[data-theme="dark"][data-accent="amber"]{--title:#8a5200;--on:#a56300;--bg:#221a0c}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *,*::before,*::after{box-sizing:inherit}
 body{margin:0;padding:1.25rem 1rem 1.5rem;background:radial-gradient(var(--dot) 1px,transparent 1.3px) 0 0/8px 8px,var(--bg);color:var(--ink);font-family:Arial,Helvetica,sans-serif;line-height:1.45}
@@ -111,7 +130,7 @@ h3{margin:0 0 .5rem;font:400 .95rem var(--display)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
 .field{display:block;margin-bottom:.9rem;font-weight:700}
 .field input,.field textarea,.field select{display:block;width:100%;margin-top:.3rem;font-weight:400}
-input[type="text"],input[type="date"],select,textarea{border:6px solid transparent;border-image:var(--frame) 3 fill/6px stretch;border-radius:0;background:transparent;color:var(--ink);padding:.3rem .2rem;font:400 .8rem/1.5 var(--display);image-rendering:pixelated}
+input[type="text"],input[type="password"],input[type="date"],select,textarea{border:6px solid transparent;border-image:var(--frame) 3 fill/6px stretch;border-radius:0;background:transparent;color:var(--ink);padding:.3rem .2rem;font:400 .8rem/1.5 var(--display);image-rendering:pixelated}
 ::placeholder{color:var(--muted);opacity:.8}
 textarea{width:100%;min-height:7rem;resize:vertical}
 #pbio{min-height:4.5rem}
@@ -125,6 +144,13 @@ textarea{width:100%;min-height:7rem;resize:vertical}
 .pills{display:flex;flex-wrap:wrap;gap:.3rem;margin-bottom:.5rem}
 .pill{font-size:.8rem;padding:.1rem .55rem;border:2px solid var(--line);background:var(--on);color:var(--on-ink)}
 .empty{color:var(--muted)}
+.themes{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:.4rem}
+.themebtn{display:flex;align-items:center;gap:.5rem;padding:.4rem .7rem;font-size:.9rem;border:2px solid var(--line);border-radius:0;background:var(--surface);color:var(--ink);box-shadow:inset 2px 2px 0 var(--hi),inset -2px -2px 0 var(--lo);cursor:pointer}
+.themebtn[aria-pressed="true"]{outline:3px solid var(--ink);outline-offset:2px;font-weight:700}
+.tsw{display:inline-block;width:1.6rem;height:1.6rem;border:2px solid var(--line)}
+a.win{text-decoration:none}
+#set-btn svg{width:.85rem;height:.85rem;fill:currentColor;shape-rendering:crispEdges}
+#set-btn[aria-current="page"]{box-shadow:0 0 0 3px var(--on)}
 .check{display:flex;gap:.5rem;align-items:flex-start;margin:0 0 .4rem;font-size:.95rem}
 .check input{flex:none;width:1.1rem;height:1.1rem;margin:.15rem 0 0;accent-color:var(--on)}
 .who{display:flex;align-items:center;gap:.5rem;margin:0 0 .3rem;color:var(--muted);font-size:.85rem}
@@ -184,7 +210,7 @@ textarea{width:100%;min-height:7rem;resize:vertical}
 <body>
 <main>
   <div class="titlebar">
-    <span class="stripes" aria-hidden="true"></span><span class="tt" aria-hidden="true">availability.exe</span><span class="stripes" aria-hidden="true"></span><span class="win" aria-hidden="true">□</span><button class="win" id="theme" type="button" aria-label="Switch to dark mode" title="Switch to dark mode">☾</button><a class="av" id="me" href="#profile" aria-label="Your profile" title="Your profile"></a>
+    <span class="stripes" aria-hidden="true"></span><span class="tt" aria-hidden="true">availability.exe</span><span class="stripes" aria-hidden="true"></span><a class="win" id="set-btn" href="#settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 8 8" aria-hidden="true"><path fill-rule="evenodd" d="M3 0h2v1H3zM3 7h2v1H3zM0 3h1v2H0zM7 3h1v2H7zM1 1h1v1H1zM6 1h1v1H6zM1 6h1v1H1zM6 6h1v1H6zM2 2h4v4H2zM3 3h2v2H3z"/></svg></a><button class="win" id="theme" type="button" aria-label="Switch to dark mode" title="Switch to dark mode">☾</button><a class="av" id="me" href="#profile" aria-label="Your profile" title="Your profile"></a>
   </div>
   <div class="body">
   <div id="v-cal">
@@ -248,9 +274,7 @@ textarea{width:100%;min-height:7rem;resize:vertical}
       <div class="field">Calendar color
         <div class="swatches" id="swatches" role="group" aria-label="Your calendar color"></div>
       </div>
-      <label class="field">Name
-        <input id="pname" type="text" maxlength="60" autocomplete="name">
-      </label>
+      <p class="hint">Change your username in <a class="link" href="#settings">Settings</a>.</p>
       <label class="field">Bio
         <textarea id="pbio" maxlength="500" placeholder="A few lines about you or how to reach you."></textarea>
       </label>
@@ -311,19 +335,79 @@ textarea{width:100%;min-height:7rem;resize:vertical}
     <p class="hint" id="feed-status" aria-live="polite"></p>
     <div id="pl-list"></div>
   </div>
+  <div id="v-set" hidden>
+    <h1>Settings</h1>
+    <p class="sub">Change your username and the color theme.</p>
+    <section class="rep profile" aria-label="Username">
+      <h3>Username</h3>
+      <label class="field">Your username (3 to 20 letters, numbers or _). Friends see it, and you can log in with it.
+        <input id="pname" type="text" maxlength="60" autocomplete="nickname" placeholder="Your name">
+      </label>
+      <div class="row"><button class="copy" id="save3" type="button">Save username</button></div>
+      <p class="hint" id="set-msg" aria-live="polite"></p>
+    </section>
+    <section class="rep" id="set-pw" aria-label="Password" hidden>
+      <h3>Password</h3>
+      <label class="field">Current password
+        <input id="pw-cur" type="password" maxlength="128" autocomplete="current-password">
+      </label>
+      <label class="field">New password (at least 8 characters)
+        <input id="pw-new" type="password" maxlength="128" autocomplete="new-password">
+      </label>
+      <label class="field">Confirm new password
+        <input id="pw-new2" type="password" maxlength="128" autocomplete="new-password">
+      </label>
+      <div class="row"><button class="copy" id="pw-go" type="button">Change password</button></div>
+      <p class="hint" id="pw-msg" aria-live="polite"></p>
+      <p class="hint">Forgot it? Log out and use the email link. Right after signing in that way, you can set a new password without the old one.</p>
+    </section>
+    <section class="rep" aria-label="Theme">
+      <h3>Theme</h3>
+      <p class="hint">Pick a color. The sun and moon button in the title bar still switches light and dark.</p>
+      <div class="themes" id="themes" role="group" aria-label="Color theme"></div>
+    </section>
+  </div>
   <div id="v-friends" hidden>
     <h1>Friends</h1>
     <p class="sub">Add friends with a friend code, then chat.</p>
     <p class="hint" id="fr-status" aria-live="polite"></p>
-    <section class="rep" id="fr-login" aria-label="Sign in" hidden>
-      <h3>Sign in</h3>
-      <p class="hint">Sign in with your email to add friends, share your calendar and chat. We’ll email you a link, so there’s no password to remember.</p>
-      <div class="row">
-        <input id="lg-email" type="text" inputmode="email" autocomplete="email" maxlength="254" placeholder="you@example.com" aria-label="Email address">
-        <button class="copy" id="lg-send" type="button">Email me a link</button>
-      </div>
-      <p class="hint" id="lg-msg" aria-live="polite"></p>
+    <section class="rep" id="fr-setup" aria-label="Finish setting up" hidden>
+      <h3>Finish setting up</h3>
+      <p class="hint">Choose a username and a password. You’ll use them to log in on your other devices.</p>
+      <label class="field">Username (3 to 20 letters, numbers or _)
+        <input id="su-name" type="text" maxlength="20" autocomplete="username" autocapitalize="off">
+      </label>
+      <label class="field">Password (at least 8 characters)
+        <input id="su-pass" type="password" maxlength="128" autocomplete="new-password">
+      </label>
+      <label class="field">Confirm password
+        <input id="su-pass2" type="password" maxlength="128" autocomplete="new-password">
+      </label>
+      <div class="row"><button class="copy" id="su-go" type="button">Create account</button></div>
+      <p class="hint" id="su-msg" aria-live="polite"></p>
     </section>
+    <div id="fr-login" hidden>
+      <section class="rep" aria-label="Log in">
+        <h3>Log in</h3>
+        <label class="field">Username or email
+          <input id="lg-id" type="text" maxlength="254" autocomplete="username" autocapitalize="off">
+        </label>
+        <label class="field">Password
+          <input id="lg-pass" type="password" maxlength="128" autocomplete="current-password">
+        </label>
+        <div class="row"><button class="copy" id="lg-go" type="button">Log in</button></div>
+        <p class="hint" id="lg-pmsg" aria-live="polite"></p>
+      </section>
+      <section class="rep" aria-label="New here or forgot your password">
+        <h3>New here, or forgot your password?</h3>
+        <p class="hint">Enter your email and we’ll send you a link. New accounts then choose a username and password. If you forgot your password, you can set a new one right after.</p>
+        <div class="row">
+          <input id="lg-email" type="text" inputmode="email" autocomplete="email" maxlength="254" placeholder="you@example.com" aria-label="Email address">
+          <button class="copy" id="lg-send" type="button">Email me a link</button>
+        </div>
+        <p class="hint" id="lg-msg" aria-live="polite"></p>
+      </section>
+    </div>
     <div id="fr-main">
       <section class="rep" aria-label="Your friend code">
         <h3>Your friend code</h3>
@@ -387,7 +471,7 @@ textarea{width:100%;min-height:7rem;resize:vertical}
   }
   window.__api=api;
   function whoami(){
-    if(!who)who=api("whoami").then(function(j){auth.state="in";auth.email=j.email;auth.uid=j.uid;return j},function(e){auth.state=e.status===401?"out":"error";return null});
+    if(!who)who=api("whoami").then(function(j){auth.email=j.email;auth.uid=j.uid;auth.username=j.username||"";auth.state=j.setup?"in":"setup";return j.setup?j:null},function(e){auth.state=e.status===401?"out":"error";return null});
     return who;
   }
   function snap(arr,idf){return {metadata:{fromCache:false},docs:arr.map(function(d){return {id:String(d[idf]||""),data:function(){return d}}})}}
@@ -588,7 +672,7 @@ textarea{width:100%;min-height:7rem;resize:vertical}
   function dayLabel(k){var p=k.split("-"),dt=new Date(+p[0],+p[1]-1,+p[2]);return DOW[dt.getDay()]+", "+MONTHS[dt.getMonth()].slice(0,3)+" "+dt.getDate()+", "+dt.getFullYear()}
   function renderProfile(){
     ptitle.textContent=profile.name||"Your profile";
-    paintAvatars();renderSwatches();renderAcct();cinfo.textContent=syncText;
+    paintAvatars();renderSwatches();renderAcct();renderSetPw();cinfo.textContent=syncText;
     pinfo.textContent=profile.savedAt?"Saved on "+fmt(new Date(profile.savedAt))+".":"Nothing saved yet. Add a name, a picture and a color, then save.";
   }
   function setProfile(p){
@@ -618,8 +702,8 @@ textarea{width:100%;min-height:7rem;resize:vertical}
       }
     }catch(e){}
   })();
-  function say(t){pmsg2.textContent=t}
-  function busy(b){psave.disabled=b;psave2.disabled=b}
+  function say(t){pmsg2.textContent=t;if(setMsg)setMsg.textContent=t}
+  function busy(b){psave.disabled=b;psave2.disabled=b;if(psave3)psave3.disabled=b}
   async function saveProfile(){
     var data={name:pname.value.trim(),bio:pbio.value.trim(),avatar:profile.avatar||"",color:profile.color||"",days:Array.from(days).sort(),savedAt:new Date().toISOString()};
     busy(true);say("");
@@ -770,7 +854,7 @@ textarea{width:100%;min-height:7rem;resize:vertical}
     }catch(e){codeBusy=false}
   }
   var memT=null;
-  function memberStale(){var m=mem[meId];return !!m&&!!myCode&&canWrite&&(m.name!==myName()||m.color!==myColor()||(m.avatar||"")!==(profile.avatar||""))}
+  function memberStale(){var m=mem[meId];return !!m&&!!myCode&&canWrite&&(m.color!==myColor()||(m.avatar||"")!==(profile.avatar||""))}
   function syncMember(){clearTimeout(memT);memT=setTimeout(function(){if(myCode)writeMember().catch(function(){})},700)}
   function writeMember(){
     return db.doc("members/"+safeId(meId)).set({uid:meId,code:myCode,name:myName(),color:myColor(),avatar:profile.avatar||"",updatedAt:Date.now()});
@@ -783,7 +867,9 @@ textarea{width:100%;min-height:7rem;resize:vertical}
   function btn(label,cls,fn,aria){var b=el("button",cls,label);b.type="button";if(aria)b.setAttribute("aria-label",aria);b.onclick=fn;return b}
   function renderFriends(){
     paintBadge();
-    frLogin.hidden=!(window.__auth&&window.__auth.state==="out");
+    var _a=window.__auth;
+    frLogin.hidden=!(_a&&_a.state==="out");frSetup.hidden=!(_a&&_a.state==="setup");
+    if(_a&&_a.state==="setup"&&!suName.value)suName.value=(_a.username||"").replace(/[^A-Za-z0-9_]/g,"").slice(0,20);
     var live=feedState==="on"&&!!db;
     frMain.hidden=!live||!!chatWith;frChat.hidden=!live||!chatWith;
     frStatus.textContent=feedState==="loading"?"Connecting\u2026":!live?offMsg():!canWrite?"You can view this page, but adding friends and chatting needs Contributor access.":"";
@@ -880,7 +966,8 @@ textarea{width:100%;min-height:7rem;resize:vertical}
   var frLogin=$("fr-login"), lgEmail=$("lg-email"), lgSend=$("lg-send"), lgMsg=$("lg-msg"), acct=$("acct"), acctBtn=$("acct-btn");
   function offMsg(){
     var a=window.__auth||{};
-    if(a.state==="out")return "Sign in with your email to add friends, share your calendar and chat.";
+    if(a.state==="out")return "Log in or sign up to add friends, share your calendar and chat.";
+    if(a.state==="setup")return "Finish setting up your account below to add friends and chat.";
     if(a.state==="error")return "Couldn\u2019t reach the server. Everything else still works and saves on this device.";
     return "Friends need a signed-in account and shared access to this page.";
   }
@@ -900,8 +987,74 @@ textarea{width:100%;min-height:7rem;resize:vertical}
     if(!a||!window.__api){acct.textContent="";acctBtn.hidden=true;return}
     acctBtn.hidden=false;
     if(a.state==="in"){acct.textContent="Signed in as "+a.email+".";acctBtn.textContent="Sign out";acctBtn.onclick=function(){window.claude.logout()}}
+    else if(a.state==="setup"){acct.textContent="Almost there: choose a username and password on the Friends tab.";acctBtn.textContent="Finish setup";acctBtn.onclick=function(){location.hash="#friends"}}
     else{acct.textContent="Not signed in. Your profile is saved on this device only.";acctBtn.textContent="Sign in";acctBtn.onclick=function(){location.hash="#friends"}}
   }
+  var vset=$("v-set"), tset=$("set-btn"), setMsg=$("set-msg"), psave3=$("save3"), themesEl=$("themes");
+  var THEMES=[{id:"",name:"Default",c:"#23237a",bg:"#e8e8e8"},{id:"teal",name:"Teal",c:"#0b6e6e",bg:"#dcefed"},{id:"forest",name:"Forest",c:"#1f5d2b",bg:"#e0eee1"},
+              {id:"plum",name:"Plum",c:"#5a2a7a",bg:"#eadff1"},{id:"crimson",name:"Crimson",c:"#8a1c2b",bg:"#f1dfe2"},{id:"amber",name:"Amber",c:"#9a5b00",bg:"#f1e8d6"}];
+  function renderThemes(){
+    themesEl.textContent="";
+    var cur=document.documentElement.getAttribute("data-accent")||"";
+    THEMES.forEach(function(t){
+      var b=el("button","themebtn");b.type="button";
+      b.setAttribute("aria-pressed",t.id===cur?"true":"false");
+      var sw=el("span","tsw");sw.style.background="linear-gradient(135deg,"+t.c+" 55%,"+t.bg+" 55%)";
+      b.appendChild(sw);b.appendChild(el("span","",t.name));
+      b.onclick=function(){
+        if(t.id)document.documentElement.setAttribute("data-accent",t.id);else document.documentElement.removeAttribute("data-accent");
+        try{localStorage.setItem("availability-accent",t.id)}catch(e){}
+        renderThemes();
+      };
+      themesEl.appendChild(b);
+    });
+  }
+  var UNRE=/^[A-Za-z0-9_]{3,20}$/;
+  var frSetup=$("fr-setup"), suName=$("su-name"), suPass=$("su-pass"), suPass2=$("su-pass2"), suGo=$("su-go"), suMsg=$("su-msg"),
+      lgId=$("lg-id"), lgPass=$("lg-pass"), lgGo=$("lg-go"), lgPmsg=$("lg-pmsg"),
+      pwBox=$("set-pw"), pwCur=$("pw-cur"), pwNew=$("pw-new"), pwNew2=$("pw-new2"), pwGo=$("pw-go"), pwMsg=$("pw-msg");
+  function afterAuth(){location.hash="#friends";location.reload()}
+  function errText(e,fallback){return e&&e.message?e.message:fallback}
+  function renderSetPw(){pwBox.hidden=!(window.__auth&&window.__auth.state==="in")}
+  function doLogin(){
+    var id=lgId.value.trim(), pw=lgPass.value;
+    if(!id||!pw){lgPmsg.textContent="Enter your username (or email) and password.";return}
+    lgGo.disabled=true;lgPmsg.textContent="Logging in\u2026";
+    window.__api("login_pw",{id:id,password:pw}).then(afterAuth,function(e){lgPmsg.textContent=errText(e,"Couldn\u2019t log in.");lgGo.disabled=false});
+  }
+  lgGo.onclick=doLogin;
+  lgPass.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();doLogin()}});
+  function doSetup(){
+    var u=suName.value.trim(), p1=suPass.value, p2=suPass2.value;
+    if(!UNRE.test(u)){suMsg.textContent="Usernames are 3 to 20 letters, numbers or underscores.";return}
+    if(p1.length<8){suMsg.textContent="Passwords need at least 8 characters.";return}
+    if(p1!==p2){suMsg.textContent="The two passwords don\u2019t match.";return}
+    suGo.disabled=true;suMsg.textContent="Creating your account\u2026";
+    window.__api("setup",{username:u,password:p1}).then(afterAuth,function(e){suMsg.textContent=errText(e,"Couldn\u2019t finish setting up.");suGo.disabled=false});
+  }
+  suGo.onclick=doSetup;
+  suPass2.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();doSetup()}});
+  pwGo.onclick=function(){
+    var a=pwNew.value;
+    if(a.length<8){pwMsg.textContent="Passwords need at least 8 characters.";return}
+    if(a!==pwNew2.value){pwMsg.textContent="The two new passwords don\u2019t match.";return}
+    pwGo.disabled=true;pwMsg.textContent="";
+    window.__api("password",{current:pwCur.value,password:a}).then(
+      function(){pwMsg.textContent="Password changed.";pwCur.value=pwNew.value=pwNew2.value=""},
+      function(e){pwMsg.textContent=errText(e,"Couldn\u2019t change your password.")}
+    ).then(function(){pwGo.disabled=false});
+  };
+  psave3.onclick=function(){
+    var a=window.__auth, u=pname.value.trim();
+    if(a&&a.state==="in"){
+      if(!UNRE.test(u)){say("Usernames are 3 to 20 letters, numbers or underscores.");return}
+      busy(true);
+      window.__api("username",{username:u}).then(
+        function(){profile.name=u;a.username=u;busy(false);saveProfile()},
+        function(e){busy(false);say(errText(e,"Couldn\u2019t change your username."))}
+      );
+    }else saveProfile();
+  };
   setTimeout(function(){if(feedState==="loading")feedOff()},8000);
   var frShare=$("fr-share");
   function pageLink(){var u=String(location.href).split("#")[0];return /^https?:\/\//.test(u)?u:""}
@@ -994,6 +1147,7 @@ textarea{width:100%;min-height:7rem;resize:vertical}
   }
   function feedOff(){
     feedState="off";plShare.disabled=true;plShare.checked=false;paintAs();
+    if(window.__auth&&window.__auth.state==="setup"&&location.hash!=="#friends")location.hash="#friends";
     feedStatus.textContent=window.__auth&&window.__auth.state==="out"?"Sign in on the Friends tab to share with friends and see theirs.":offMsg();renderPlans();renderFriends();
   }
   async function startFeed(d,u,uid){
@@ -1019,6 +1173,8 @@ textarea{width:100%;min-height:7rem;resize:vertical}
       },bad);
       d.collection("members").onSnapshot(function(sn){
         mem={};sn.docs.forEach(function(x){var v=x.data();mem[v.uid]=v});
+        var sv=mem[meId];
+        if(sv&&sv.name&&sv.name!==profile.name&&document.activeElement!==pname){profile.name=sv.name;pname.value=sv.name}
         if(mem[meId]&&mem[meId].code)myCode=mem[meId].code;
         else if(canWrite&&!codeBusy)ensureMember();
         if(memberStale())syncMember();
@@ -1159,14 +1315,15 @@ textarea{width:100%;min-height:7rem;resize:vertical}
     plSave.disabled=false;
   };
   function route(){
-    var h=location.hash, v=h==="#plans"?"plans":h==="#events"?"events":h==="#profile"?"profile":h==="#friends"?"friends":"calendar";
-    vcal.hidden=v!=="calendar";vprof.hidden=v!=="profile";vplans.hidden=v!=="plans";vevents.hidden=v!=="events";vfr.hidden=v!=="friends";
-    [[tcal,"calendar"],[tplans,"plans"],[tevents,"events"],[tfr,"friends"],[me,"profile"]].forEach(function(x){
+    var h=location.hash, v=h==="#plans"?"plans":h==="#events"?"events":h==="#profile"?"profile":h==="#friends"?"friends":h==="#settings"?"settings":"calendar";
+    vcal.hidden=v!=="calendar";vprof.hidden=v!=="profile";vplans.hidden=v!=="plans";vevents.hidden=v!=="events";vfr.hidden=v!=="friends";vset.hidden=v!=="settings";
+    [[tcal,"calendar"],[tplans,"plans"],[tevents,"events"],[tfr,"friends"],[me,"profile"],[tset,"settings"]].forEach(function(x){
       if(x[1]===v)x[0].setAttribute("aria-current","page");else x[0].removeAttribute("aria-current");
     });
-    document.title=v==="plans"?"Plan a session":v==="events"?"Events":v==="friends"?"Friends":v==="profile"?"Your profile":"Availability Calendar";
+    document.title=v==="plans"?"Plan a session":v==="events"?"Events":v==="friends"?"Friends":v==="settings"?"Settings":v==="profile"?"Your profile":"Availability Calendar";
     if(v==="profile")renderProfile();
     if(v==="friends")renderFriends();
+    if(v==="settings"){renderThemes();renderSetPw()}
     if(v==="plans"){if(!plDate.dataset.t)plDate.value=defaultDate();hint();paintAs()}
     window.scrollTo(0,0);
   }
