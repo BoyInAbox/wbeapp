@@ -366,6 +366,16 @@ a.win{text-decoration:none}
       <p class="hint" id="pw-msg" aria-live="polite"></p>
       <p class="hint">Forgot it? Log out and use the email link. Right after signing in that way, you can set a new password without the old one.</p>
     </section>
+    <section class="rep" id="set-notify" aria-label="Email reminders" hidden>
+      <h3>Email reminders</h3>
+      <label class="check"><input type="checkbox" id="nt-on"> Email me before upcoming events</label>
+      <label class="field">How long before?
+        <input id="nt-lead" type="text" autocomplete="off" maxlength="24" placeholder="30 minutes">
+      </label>
+      <p class="hint">Type it like 30, 45 min, 2 hours or 1 day (5 minutes to 7 days). You’ll get reminders for your own shared events and your friends’ shared events. Emails can arrive a few minutes late.</p>
+      <div class="row"><button class="copy" id="nt-save" type="button">Save reminders</button></div>
+      <p class="hint" id="nt-msg" aria-live="polite"></p>
+    </section>
     <section class="rep" aria-label="Theme">
       <h3>Theme</h3>
       <p class="hint">Pick a color. The sun and moon button in the title bar still switches light and dark.</p>
@@ -464,6 +474,7 @@ a.win{text-decoration:none}
 (function(){
   if(window.claude)return;
   var auth=window.__auth={state:"loading",email:"",uid:""};
+  var TZ="";try{TZ=Intl.DateTimeFormat().resolvedOptions().timeZone||""}catch(e){}
   var LS=[], data={}, msgs=[], seenMsg={}, mlen=0, avK={}, avD={}, timer=null, fast=false, busy=false, who=null, started=false, loaded=false;
   function api(action,body){
     var o={action:action};for(var k in (body||{}))o[k]=body[k];
@@ -476,7 +487,7 @@ a.win{text-decoration:none}
   }
   window.__api=api;
   function whoami(){
-    if(!who)who=api("whoami").then(function(j){auth.email=j.email;auth.uid=j.uid;auth.username=j.username||"";auth.state=j.setup?"in":"setup";return j.setup?j:null},function(e){auth.state=e.status===401?"out":"error";return null});
+    if(!who)who=api("whoami",{tz:TZ}).then(function(j){auth.email=j.email;auth.uid=j.uid;auth.username=j.username||"";auth.notify=j.notify||{on:false,lead:30};auth.state=j.setup?"in":"setup";return j.setup?j:null},function(e){auth.state=e.status===401?"out":"error";return null});
     return who;
   }
   function snap(arr,idf){return {metadata:{fromCache:false},docs:arr.map(function(d){return {id:String(d[idf]||""),data:function(){return d}}})}}
@@ -677,7 +688,7 @@ a.win{text-decoration:none}
   function dayLabel(k){var p=k.split("-"),dt=new Date(+p[0],+p[1]-1,+p[2]);return DOW[dt.getDay()]+", "+MONTHS[dt.getMonth()].slice(0,3)+" "+dt.getDate()+", "+dt.getFullYear()}
   function renderProfile(){
     ptitle.textContent=profile.name||"Your profile";
-    paintAvatars();renderSwatches();renderAcct();renderSetPw();cinfo.textContent=syncText;
+    paintAvatars();renderSwatches();renderAcct();renderSetPw();renderNotify();cinfo.textContent=syncText;
     pinfo.textContent=profile.savedAt?"Saved on "+fmt(new Date(profile.savedAt))+".":"Nothing saved yet. Add a name, a picture and a color, then save.";
   }
   function setProfile(p){
@@ -757,6 +768,7 @@ a.win{text-decoration:none}
   function $(id){return document.getElementById(id)}
   function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text)e.textContent=text;return e}
   var PLKEY="availability-plans";
+  var MYTZ="";try{MYTZ=Intl.DateTimeFormat().resolvedOptions().timeZone||""}catch(e){}
   var plans=[], pref=null, plansTouched=false, picked=new Set(), extra=[];
   try{var lpl=JSON.parse(localStorage.getItem(PLKEY));if(Array.isArray(lpl))plans=lpl}catch(e){}
   var PRESET=["Late nighter","Grinding","Playing for the vibes","Casual","Ranked","Co-op","Chill","Learning the game"];
@@ -1021,6 +1033,41 @@ a.win{text-decoration:none}
   function afterAuth(){location.hash="#friends";location.reload()}
   function errText(e,fallback){return e&&e.message?e.message:fallback}
   function renderSetPw(){pwBox.hidden=!(window.__auth&&window.__auth.state==="in")}
+  var ntBox=$("set-notify"), ntOn=$("nt-on"), ntLead=$("nt-lead"), ntSave=$("nt-save"), ntMsg=$("nt-msg"), ntLoaded=false;
+  // "30", "45 min", "2 hours", "1h30m", "1 day"  ->  minutes (5 to 10080), or null
+  function parseLead(t){
+    t=String(t).toLowerCase().replace(/before|ahead|prior|and|,/g," ").replace(/\s+/g," ").trim();
+    if(!t)return null;
+    var re=/(\d+(?:\.\d+)?)\s*([a-z]*)/g, m, total=0, used="";
+    while((m=re.exec(t))){
+      var u=m[2]||"m", k;
+      if(/^(d|day|days)$/.test(u))k=1440;else if(/^(h|hr|hrs|hour|hours)$/.test(u))k=60;else if(/^(m|min|mins|minute|minutes)$/.test(u))k=1;else return null;
+      total+=parseFloat(m[1])*k;used+=m[0];
+    }
+    if(t.replace(/\s/g,"")!==used.replace(/\s/g,""))return null;
+    total=Math.round(total);
+    return total>=5&&total<=10080?total:null;
+  }
+  function fmtLead(m){
+    if(m%1440===0)return (m/1440)+(m===1440?" day":" days");
+    if(m%60===0)return (m/60)+(m===60?" hour":" hours");
+    return m<60?m+" minutes":Math.floor(m/60)+" hr "+(m%60)+" min";
+  }
+  function renderNotify(){
+    var a=window.__auth, on=!!(a&&a.state==="in");
+    ntBox.hidden=!on;
+    if(on&&!ntLoaded){var n=a.notify||{on:false,lead:30};ntOn.checked=!!n.on;ntLead.value=fmtLead(n.lead||30);ntLoaded=true}
+  }
+  ntSave.onclick=function(){
+    var lead=parseLead(ntLead.value);
+    if(lead===null){ntMsg.textContent="Type a time like 30, 45 min, 2 hours or 1 day (5 minutes to 7 days).";return}
+    ntSave.disabled=true;ntMsg.textContent="";
+    var on=ntOn.checked;
+    window.__api("notify",{on:on,lead:lead,tz:MYTZ}).then(
+      function(){ntLead.value=fmtLead(lead);window.__auth.notify={on:on,lead:lead};ntMsg.textContent=on?"Saved. We\u2019ll email you "+fmtLead(lead)+" before events.":"Saved. Reminder emails are off."},
+      function(e){ntMsg.textContent=errText(e,"Couldn\u2019t save your reminder settings.")}
+    ).then(function(){ntSave.disabled=false});
+  };
   function doLogin(){
     var id=lgId.value.trim(), pw=lgPass.value;
     if(!id||!pw){lgPmsg.textContent="Enter your username (or email) and password.";return}
@@ -1144,7 +1191,16 @@ a.win{text-decoration:none}
   function newId(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
   function myName(){return pname.value.trim()||profile.name||"Someone"}
   function rxDoc(eid,i,uid){return "reactions/"+eid+"_"+i+"_"+safeId(uid)}
-  function whenText(pl){var end=pl.start+pl.dur;return dayLabel(pl.date)+", "+clock(pl.start)+" to "+clock(end)+(end>=1440?" (next day)":"")+", "+span(pl.dur)}
+  function whenText(pl){
+    if(pl.startUtc&&pl.tz&&MYTZ&&pl.tz!==MYTZ){
+      try{
+        var a=new Date(pl.startUtc), b=new Date(pl.startUtc+pl.dur*60000);
+        var fd=new Intl.DateTimeFormat("en-US",{timeZone:MYTZ,weekday:"short",month:"short",day:"numeric",year:"numeric"});
+        var ft=new Intl.DateTimeFormat("en-US",{timeZone:MYTZ,hour:"numeric",minute:"2-digit"});
+        return fd.format(a)+", "+ft.format(a)+" to "+ft.format(b)+(fd.format(a)===fd.format(b)?"":" (next day)")+", "+span(pl.dur)+" (your time)";
+      }catch(e){}
+    }
+    var end=pl.start+pl.dur;return dayLabel(pl.date)+", "+clock(pl.start)+" to "+clock(end)+(end>=1440?" (next day)":"")+", "+span(pl.dur)}
   function sorter(a,b){return a.date<b.date?-1:a.date>b.date?1:a.start-b.start}
   function paintAs(){
     if(feedState==="loading"){plAs.textContent="";return}
@@ -1209,7 +1265,7 @@ a.win{text-decoration:none}
     }catch(e){feedStatus.textContent="Couldn\u2019t delete that event."}
   }
   async function shareEvent(pl){
-    var ev={id:pl.id,date:pl.date,start:pl.start,dur:pl.dur,game:pl.game,tags:Array.prototype.slice.call(pl.tags||[]),authorId:meId,authorName:myName(),authorAvatar:profile.avatar||"",createdAt:Date.now()};
+    var ev={id:pl.id,date:pl.date,start:pl.start,dur:pl.dur,game:pl.game,tags:Array.prototype.slice.call(pl.tags||[]),tz:MYTZ,authorId:meId,authorName:myName(),authorAvatar:profile.avatar||"",createdAt:Date.now()};
     try{
       await db.doc("events/"+ev.id).set(ev);
       plans=plans.filter(function(x){return x.id!==pl.id});
@@ -1307,7 +1363,7 @@ a.win{text-decoration:none}
     var want=plShare.checked, shared=false;
     if(want&&db&&canWrite){
       try{
-        await db.doc("events/"+pl.id).set({id:pl.id,date:pl.date,start:pl.start,dur:pl.dur,game:pl.game,tags:pl.tags,authorId:meId,authorName:myName(),authorAvatar:profile.avatar||"",createdAt:Date.now()});
+        await db.doc("events/"+pl.id).set({id:pl.id,date:pl.date,start:pl.start,dur:pl.dur,game:pl.game,tags:pl.tags,tz:MYTZ,authorId:meId,authorName:myName(),authorAvatar:profile.avatar||"",createdAt:Date.now()});
         shared=true;plMsg.textContent="Posted to Events.";
       }catch(e){}
     }
@@ -1328,7 +1384,7 @@ a.win{text-decoration:none}
     document.title=v==="plans"?"Plan a session":v==="events"?"Events":v==="friends"?"Friends":v==="settings"?"Settings":v==="profile"?"Your profile":"Availability Calendar";
     if(v==="profile")renderProfile();
     if(v==="friends")renderFriends();
-    if(v==="settings"){renderThemes();renderSetPw()}
+    if(v==="settings"){renderThemes();renderSetPw();renderNotify()}
     if(v==="plans"){if(!plDate.dataset.t)plDate.value=defaultDate();hint();paintAs()}
     window.scrollTo(0,0);
   }
