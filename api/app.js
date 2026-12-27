@@ -1,7 +1,8 @@
 // Single Vercel serverless function: email sign-in + friends, calendar, events and chat.
 // Needs env vars: KV_REST_API_URL, KV_REST_API_TOKEN (Upstash Redis via Vercel),
 // SESSION_SECRET, plus EITHER GMAIL_USER + GMAIL_APP_PASSWORD (send from a Gmail address)
-// OR RESEND_API_KEY + EMAIL_FROM (send from your own verified domain). Optional: SITE_URL.
+// OR RESEND_API_KEY + EMAIL_FROM (send from your own verified domain). For event reminder emails
+// also set CRON_SECRET and have a scheduler call /api/app?action=cron every few minutes. Optional: SITE_URL.
 const crypto = require("crypto");
 
 const SITE = (process.env.SITE_URL || "https://www.berightback.website").replace(/\/+$/, "");
@@ -189,10 +190,7 @@ async function userFor(email) {
   await redis(["SET", "p:" + uid, JSON.stringify({ uid, email, code, name: "", bio: "", color: "", days: [], daysAt: 0, avatarV: 0, createdAt: Date.now() })]);
   return uid;
 }
-async function sendLoginEmail(email, link) {
-  const subject = "Your sign-in link";
-  const text = "Open this link to sign in (it works once and expires in 15 minutes):\n\n" + link + "\n\nIf you didn't ask for this, you can ignore this email.";
-  const html = '<p>Open this link to sign in. It works once and expires in 15 minutes.</p><p><a href="' + link + '">Sign in</a></p><p style="color:#666">If you didn\'t ask for this, you can ignore this email.</p>';
+async function sendMail(to, subject, text, html) {
   if (USE_GMAIL) {
     const nodemailer = require("nodemailer");
     const tx = nodemailer.createTransport({
@@ -203,7 +201,7 @@ async function sendLoginEmail(email, link) {
       connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000,
     });
     try {
-      await tx.sendMail({ from: { name: "Availability calendar", address: GMAIL_USER }, to: email, subject, text, html });
+      await tx.sendMail({ from: { name: "Availability calendar", address: GMAIL_USER }, to, subject, text, html });
     } catch (e) {
       console.error("Gmail error", e.code, e.responseCode, e.message);
       const bad = e.code === "EAUTH" || e.responseCode === 535 || e.responseCode === 534;
@@ -214,7 +212,7 @@ async function sendLoginEmail(email, link) {
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: "Bearer " + process.env.RESEND_API_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [email], subject, text, html }),
+    body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [to], subject, text, html }),
   });
   if (!r.ok) {
     const txt = await r.text().catch(() => "");
@@ -224,6 +222,96 @@ async function sendLoginEmail(email, link) {
     const hint = [401, 403, 422].indexOf(r.status) >= 0 && m ? " Resend said: " + clean(m, 160) : "";
     throw new HttpError(502, "Couldn\u2019t send the email." + hint);
   }
+}
+async function sendLoginEmail(email, link) {
+  const text = "Open this link to sign in (it works once and expires in 15 minutes):\n\n" + link + "\n\nIf you didn't ask for this, you can ignore this email.";
+  const html = '<p>Open this link to sign in. It works once and expires in 15 minutes.</p><p><a href="' + link + '">Sign in</a></p><p style="color:#666">If you didn\'t ask for this, you can ignore this email.</p>';
+  await sendMail(email, "Your sign-in link", text, html);
+}
+
+// ---------- time zones and reminders ----------
+function validTz(tz) {
+  if (typeof tz !== "string" || !tz || tz.length > 64) return false;
+  try { new Intl.DateTimeFormat("en-US", { timeZone: tz }); return true; } catch (e) { return false; }
+}
+const tzFmt = {};
+function tzOffset(t, tz) {
+  const f = tzFmt[tz] || (tzFmt[tz] = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" }));
+  const o = {};
+  f.formatToParts(new Date(t)).forEach((x) => { o[x.type] = x.value; });
+  return Date.UTC(+o.year, +o.month - 1, +o.day, +o.hour, +o.minute, +o.second) - Math.floor(t / 1000) * 1000;
+}
+// "2030-06-15" + minutes after midnight, as seen on a clock in `tz`  ->  UTC milliseconds
+function zonedToUtc(date, mins, tz) {
+  const [y, m, d] = date.split("-").map(Number);
+  const guess = Date.UTC(y, m - 1, d, 0, 0) + mins * 60000;
+  const t0 = guess - tzOffset(guess, tz);
+  return guess - tzOffset(t0, tz);
+}
+const esc = (x) => String(x).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function reminderMail(p, ev, authorName, now) {
+  const tz = validTz(p.tz) ? p.tz : (ev.tz || "UTC");
+  const when = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(ev.startUtc));
+  const mins = Math.max(1, Math.round((ev.startUtc - now) / 60000));
+  const left = mins >= 120 ? Math.round(mins / 60) + " hours" : mins >= 60 ? "about an hour" : mins + (mins === 1 ? " minute" : " minutes");
+  const owner = ev.authorId === p.uid ? "your" : clean(authorName || "A friend", 40) + "\u2019s";
+  const tags = (ev.tags || []).join(", ");
+  const len = ev.dur >= 60 ? Math.floor(ev.dur / 60) + " hr" + (ev.dur % 60 ? " " + (ev.dur % 60) + " min" : "") : ev.dur + " min";
+  const line = owner + " " + ev.game + " session starts in " + left + ", at " + when + " (" + tz + "), and runs " + len + ".";
+  const text = "Reminder: " + line + (tags ? "\nTags: " + tags : "") + "\n\nSee the details: " + SITE + "/#events\nTurn these emails off in Settings: " + SITE + "/#settings";
+  const html = "<p><b>Reminder:</b> " + esc(line) + "</p>" + (tags ? "<p>Tags: " + esc(tags) + "</p>" : "") +
+    '<p><a href="' + SITE + '/#events">See the details</a></p><p style="color:#666">Turn these emails off in <a href="' + SITE + '/#settings">Settings</a>.</p>';
+  return { subject: "Starting soon: " + ev.game + " at " + when, text, html };
+}
+// Called every few minutes by an outside scheduler. Emails people whose chosen lead time has arrived.
+async function runReminders(now) {
+  const ids = await redis(["ZRANGEBYSCORE", "evt", String(now), String(now + 7 * 24 * 3600 * 1000)]);
+  await redis(["ZREMRANGEBYSCORE", "evt", "-inf", String(now - 24 * 3600 * 1000)]);
+  if (!ids.length) return { events: 0, sent: 0 };
+  const owners = await redis(["MGET"].concat(ids.map((i) => "evo:" + i)));
+  const authors = Array.from(new Set(owners.filter(Boolean)));
+  if (!authors.length) return { events: 0, sent: 0 };
+  const xs = await redis(["MGET"].concat(authors.map((a) => "evx:" + a)));
+  const byAuthor = {};
+  authors.forEach((a, i) => { byAuthor[a] = parse(xs[i]); });
+  const events = [];
+  ids.forEach((id, i) => {
+    const a = owners[i], ev = a && byAuthor[a] && byAuthor[a].ev && byAuthor[a].ev[id];
+    if (ev && ev.startUtc) events.push(Object.assign({}, ev, { authorId: a }));
+  });
+  if (!events.length) return { events: 0, sent: 0 };
+  const nus = await redis(["SMEMBERS", "nu"]);
+  if (!nus.length) return { events: events.length, sent: 0 };
+  const [profs, aprofs] = await Promise.all([
+    redis(["MGET"].concat(nus.map((u) => "p:" + u))),
+    redis(["MGET"].concat(authors.map((a) => "p:" + a))),
+  ]);
+  const names = {};
+  authors.forEach((a, i) => { const q = parse(aprofs[i]); names[a] = q && q.name; });
+  const rqs = await pipe(nus.map((u) => ["HGETALL", "rq:" + u]));
+  let sent = 0;
+  for (let k = 0; k < nus.length; k++) {
+    const u = nus[k], p = parse(profs[k]);
+    if (!p || !p.setup || !p.email || !p.notify || !p.notify.on) continue;
+    const friends = new Set();
+    hashToList(rqs[k]).map(parse).forEach((r) => { if (r && r.status === "accepted") friends.add(r.from === u ? r.to : r.from); });
+    for (const ev of events) {
+      if (ev.authorId !== u && !friends.has(ev.authorId)) continue;
+      if (!(now >= ev.startUtc - p.notify.lead * 60000 && now < ev.startUtc)) continue;
+      if (sent >= 40) return { events: events.length, sent, more: true };
+      if (Number(await redis(["SADD", "sent:" + ev.id, u])) !== 1) continue; // already emailed
+      await redis(["EXPIRE", "sent:" + ev.id, String(9 * 24 * 3600)]);
+      try {
+        const m = reminderMail(p, ev, names[ev.authorId], now);
+        await sendMail(p.email, m.subject, m.text, m.html);
+        sent++;
+      } catch (e) {
+        console.error("reminder failed", e.message);
+        await redis(["SREM", "sent:" + ev.id, u]); // try again on the next run
+      }
+    }
+  }
+  return { events: events.length, sent };
 }
 
 // ---------- reading ----------
@@ -337,6 +425,8 @@ async function write(me, op, path, data) {
         return x;
       });
       await redis(["DEL", "evo:" + id]);
+      await redis(["ZREM", "evt", id]);
+      await redis(["DEL", "sent:" + id]);
       return;
     }
     const start = Number(data.start), dur = Number(data.dur);
@@ -346,13 +436,18 @@ async function write(me, op, path, data) {
     const tags = (Array.isArray(data.tags) ? data.tags : []).slice(0, 10).map((t) => clean(t, 24)).filter(Boolean);
     const owner = await redis(["GET", "evo:" + id]);
     if (owner && owner !== me) throw new HttpError(403, "Not allowed");
+    let tz = validTz(data.tz) ? data.tz : null;
+    if (!tz) { const mine = await getP(me); if (mine && validTz(mine.tz)) tz = mine.tz; }
+    const startUtc = tz ? zonedToUtc(data.date, start, tz) : null;
     await casJSON("evx:" + me, (x) => {
       x = x || { ev: {}, cm: {}, rx: {} };
       if (!x.ev[id] && Object.keys(x.ev).length >= 200) throw new HttpError(400, "Too many events");
-      x.ev[id] = { id, date: data.date, start, dur, game, tags, createdAt: (x.ev[id] && x.ev[id].createdAt) || Date.now() };
+      x.ev[id] = { id, date: data.date, start, dur, game, tags, tz, startUtc, createdAt: (x.ev[id] && x.ev[id].createdAt) || Date.now() };
       return x;
     });
     await redis(["SET", "evo:" + id, me]);
+    if (startUtc !== null) await redis(["ZADD", "evt", String(startUtc), id]); else await redis(["ZREM", "evt", id]);
+    await redis(["DEL", "sent:" + id]); // an edited time can be reminded again
     return;
   }
 
@@ -455,6 +550,15 @@ module.exports = async function handler(req, res) {
     const url = new URL(req.url, "http://x");
     const qaction = url.searchParams.get("action") || "";
 
+    if (qaction === "cron") {
+      const secret = process.env.CRON_SECRET || "";
+      if (secret.length < 16) return send(res, 500, { error: "CRON_SECRET isn\u2019t set up (16+ characters)." });
+      const auth = String(req.headers.authorization || "");
+      const given = auth.startsWith("Bearer ") ? auth.slice(7) : url.searchParams.get("key") || "";
+      const a = crypto.createHash("sha256").update(given).digest(), b = crypto.createHash("sha256").update(secret).digest();
+      if (!crypto.timingSafeEqual(a, b)) return send(res, 401, { error: "Unauthorized" });
+      return send(res, 200, await runReminders(Date.now()));
+    }
     if (req.method === "GET" && qaction === "verify") {
       const t = url.searchParams.get("token") || "";
       if (!/^[0-9a-f]{48}$/.test(t)) return page(res, 400, "Link problem", "<p>That sign-in link isn\u2019t valid.</p>");
@@ -515,7 +619,10 @@ module.exports = async function handler(req, res) {
     const p = await getP(me);
     if (!p) return send(res, 401, { error: "signin" });
 
-    if (action === "whoami") return send(res, 200, { uid: me, email: p.email, username: p.name || "", setup: !!p.setup });
+    if (action === "whoami") {
+      if (validTz(body.tz) && body.tz !== p.tz) await casJSON("p:" + me, (q) => { q.tz = body.tz; return q; });
+      return send(res, 200, { uid: me, email: p.email, username: p.name || "", setup: !!p.setup, notify: p.notify || { on: false, lead: 30 } });
+    }
     if (action === "setup") {
       if (p.setup) throw new HttpError(400, "Your account is already set up.");
       const u = clean(body.username, 20);
@@ -528,6 +635,13 @@ module.exports = async function handler(req, res) {
       return send(res, 200, { ok: true });
     }
     if (!p.setup) return send(res, 403, { error: "setup" });
+    if (action === "notify") {
+      const on = body.on === true, lead = Math.round(Number(body.lead));
+      if (!(lead >= 5 && lead <= 10080)) throw new HttpError(400, "Choose between 5 minutes and 7 days.");
+      await casJSON("p:" + me, (q) => { q.notify = { on, lead }; if (validTz(body.tz)) q.tz = body.tz; return q; });
+      await redis([on ? "SADD" : "SREM", "nu", me]);
+      return send(res, 200, { ok: true });
+    }
     if (action === "username") {
       await limit("rl:un:" + me, 10, 3600);
       const u = clean(body.username, 20);
